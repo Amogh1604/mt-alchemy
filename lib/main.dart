@@ -579,7 +579,10 @@ class _MainWebsiteState extends State<MainWebsite> {
         onLogin: () => navigate('Login'),
       ),
       'Super Admin Dashboard': RoleDashboardPage(role: 'Super Admin', onManageProducts: () => navigate('Product Management')),
-      'Individual Dashboard': const RoleDashboardPage(role: 'Individual'),
+      'Individual Dashboard': RoleDashboardPage(
+        role: 'Individual',
+        onMyOrders: () => navigate('My Orders'),
+      ),
       'Employer Dashboard': const RoleDashboardPage(role: 'Employer'),
       'Trainer Dashboard': const RoleDashboardPage(role: 'Trainer'),
       'Employee Dashboard': const RoleDashboardPage(role: 'Employee'),
@@ -802,6 +805,11 @@ class _MainWebsiteState extends State<MainWebsite> {
               duration: const Duration(milliseconds: 350),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
+              // Pin pages to the top; the default layout centres short pages vertically.
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topCenter,
+                children: [...previous, ?current],
+              ),
               transitionBuilder: (child, animation) {
                 final slide = Tween<Offset>(
                   begin: const Offset(0.025, 0),
@@ -2937,6 +2945,12 @@ class MyOrdersPage extends StatelessWidget {
                           if (data['containsPhysical'] == true)
                             Chip(label: Text('Shipping: ${(data['shippingStatus'] ?? 'Pending Dispatch').toString()}'), backgroundColor: Colors.blue.withValues(alpha: .10), side: BorderSide.none),
                         ]),
+                        if (data['containsPhysical'] == true) ...[
+                          const SizedBox(height: 16),
+                          _ShippingTrackingTimeline(
+                            status: (data['shippingStatus'] ?? 'Pending Dispatch').toString(),
+                          ),
+                        ],
                         if (data['containsPhysical'] == true && (data['shippingAddress'] ?? '').toString().isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Text('Shipping to: ${data['shippingAddress']}', style: const TextStyle(color: Colors.black54)),
@@ -3001,6 +3015,97 @@ class MyOrdersPage extends StatelessWidget {
     );
   }
 }
+
+// Visual delivery tracker for physical-product orders.
+class _ShippingTrackingTimeline extends StatelessWidget {
+  final String status;
+  const _ShippingTrackingTimeline({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    const stages = ['Pending Dispatch', 'Shipped', 'Delivered'];
+    final foundIndex = stages.indexOf(status);
+    final activeIndex = foundIndex < 0 ? 0 : foundIndex;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8F6F0),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7D9B6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Track your delivery',
+              style: TextStyle(fontWeight: FontWeight.bold, color: navy)),
+          const SizedBox(height: 14),
+          Row(
+            children: List.generate(stages.length, (index) {
+              final complete = index <= activeIndex;
+              return Expanded(
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        if (index > 0)
+                          Expanded(
+                            child: Container(
+                              height: 3,
+                              color: index <= activeIndex ? purple : Colors.black12,
+                            ),
+                          ),
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: complete ? purple : Colors.white,
+                            border: Border.all(
+                              color: complete ? purple : Colors.black26,
+                              width: 2,
+                            ),
+                          ),
+                          child: complete
+                              ? const Icon(Icons.check, size: 15, color: Colors.white)
+                              : null,
+                        ),
+                        if (index < stages.length - 1)
+                          Expanded(
+                            child: Container(
+                              height: 3,
+                              color: index < activeIndex ? purple : Colors.black12,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      stages[index],
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: index == activeIndex
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                        color: complete ? purple : Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 10),
+          Text('Current status: $status',
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        ],
+      ),
+    );
+  }
+}
+
 
 // -------------------- MY DIGITAL PRODUCTS --------------------
 // Demo digital-product library. For successful demo orders, users can generate
@@ -3430,7 +3535,6 @@ class _LoginPageState extends State<LoginPage> {
 
   bool hidePassword = true;
   bool isLoading = false;
-  String selectedRole = 'Individual';
 
   @override
   void dispose() {
@@ -3564,37 +3668,6 @@ class _LoginPageState extends State<LoginPage> {
                   style: TextStyle(color: Colors.black54),
                 ),
                 const SizedBox(height: 28),
-                const Text('Account type'),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedRole,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'Individual',
-                      child: Text('Individual'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Employer',
-                      child: Text('Employer'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Trainer',
-                      child: Text('Trainer'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'Super Admin',
-                      child: Text('Super Admin'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => selectedRole = value);
-                    }
-                  },
-                ),
                 const SizedBox(height: 18),
                 const Text('Email address'),
                 const SizedBox(height: 8),
@@ -3700,7 +3773,13 @@ class _LoginPageState extends State<LoginPage> {
 class RoleDashboardPage extends StatefulWidget {
   final String role;
   final VoidCallback? onManageProducts;
-  const RoleDashboardPage({super.key, required this.role, this.onManageProducts});
+  final VoidCallback? onMyOrders;
+  const RoleDashboardPage({
+    super.key,
+    required this.role,
+    this.onManageProducts,
+    this.onMyOrders,
+  });
 
   @override
   State<RoleDashboardPage> createState() => _RoleDashboardPageState();
@@ -3871,7 +3950,9 @@ class _RoleDashboardPageState extends State<RoleDashboardPage> {
     final isAdmin = role == 'Super Admin';
     final user = FirebaseAuth.instance.currentUser;
     final title = isAdmin ? 'Super Admin Dashboard' : '$role Dashboard';
-    const allowedRoles = ['Individual', 'Employer', 'Trainer', 'Employee', 'Super Admin'];
+    // 'Employee' is not offered as a target: Firestore rules reject it, and employees
+    // must join through an employer invitation so they are linked to that employer.
+    const allowedRoles = ['Individual', 'Employer', 'Trainer', 'Super Admin'];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -3925,8 +4006,14 @@ class _RoleDashboardPageState extends State<RoleDashboardPage> {
                         ],
                       ),
                     ),
-                    const Icon(
-                      Icons.admin_panel_settings_rounded,
+                    Icon(
+                      switch (role) {
+                        'Super Admin' => Icons.admin_panel_settings_rounded,
+                        'Trainer' => Icons.co_present_outlined,
+                        'Employer' => Icons.business_center_outlined,
+                        'Employee' => Icons.badge_outlined,
+                        _ => Icons.school_outlined,
+                      },
                       color: yellow,
                       size: 64,
                     ),
@@ -4131,6 +4218,8 @@ class _RoleDashboardPageState extends State<RoleDashboardPage> {
                 const SizedBox(height: 20),
                 const _ActivityLogPanel(),
                 const SizedBox(height: 24),
+                const _AdminTrainersPanel(),
+                const SizedBox(height: 24),
                 const _AdminCoachingRequestsPanel(),
                 const SizedBox(height: 24),
                 const _AdminCorporateEnquiriesPanel(),
@@ -4138,10 +4227,21 @@ class _RoleDashboardPageState extends State<RoleDashboardPage> {
                   const SizedBox(height: 12),
                   const LinearProgressIndicator(),
                 ],
-              ] else if (role == 'Individual')
-                IndividualLearningDashboard(userId: user?.uid)
-              else if (role == 'Employer')
-                  EmployerWorkspaceDashboard(user: user)
+              ] else if (role == 'Individual') ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    onPressed: widget.onMyOrders,
+                    icon: const Icon(Icons.local_shipping_outlined),
+                    label: const Text('My Orders & Track Delivery'),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                IndividualLearningDashboard(userId: user?.uid),
+              ] else if (role == 'Employer')
+                EmployerWorkspaceDashboard(user: user)
+              else if (role == 'Trainer')
+                  TrainerWorkspaceDashboard(user: user)
                 else if (role == 'Employee')
                     EmployeeLearningDashboard(userId: user?.uid)
                   else
@@ -5443,6 +5543,127 @@ class _AdminCorporateEnquiryCard extends StatelessWidget {
   }
 }
 
+
+// -------------------- SUPER ADMIN: TRAINERS OVERVIEW --------------------
+// Reads users where role == 'Trainer', then each trainer's own
+// trainer_profile/profile and training_sessions (Super Admin read access).
+class _AdminTrainersPanel extends StatelessWidget {
+  const _AdminTrainersPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Trainers', style: TextStyle(fontSize: 24, color: navy, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        const Text(
+          'Registered trainers, their profiles and the training sessions they manage.',
+          style: TextStyle(color: Colors.black54, height: 1.5),
+        ),
+        const SizedBox(height: 14),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance.collection('users').where('role', isEqualTo: 'Trainer').snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Card(
+                color: Colors.white,
+                child: Padding(padding: EdgeInsets.all(20), child: Text('Could not load trainers. Check that the updated Firestore rules are published.')),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
+            }
+            final trainers = snapshot.data!.docs;
+            if (trainers.isEmpty) {
+              return const Card(
+                color: Colors.white,
+                child: Padding(padding: EdgeInsets.all(20), child: Text('No trainer accounts yet.')),
+              );
+            }
+            return Column(children: [for (final t in trainers) _AdminTrainerCard(trainer: t)]);
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _AdminTrainerCard extends StatelessWidget {
+  final QueryDocumentSnapshot<Map<String, dynamic>> trainer;
+  const _AdminTrainerCard({required this.trainer});
+
+  @override
+  Widget build(BuildContext context) {
+    final data = trainer.data();
+    final name = (data['name'] ?? 'Trainer').toString();
+    final email = (data['email'] ?? '').toString();
+    final userRef = FirebaseFirestore.instance.collection('users').doc(trainer.id);
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: userRef.collection('training_sessions').snapshots(),
+        builder: (context, sessionsSnap) {
+          final sessions = sessionsSnap.data?.docs ?? const [];
+          final now = DateTime.now();
+          final upcoming = sessions.where((s) {
+            final ts = s.data()['startAt'];
+            return s.data()['status'] == 'Scheduled' && ts is Timestamp && ts.toDate().isAfter(now);
+          }).length;
+          var participants = 0;
+          for (final s in sessions) {
+            participants += (s.data()['participants'] as List? ?? const []).length;
+          }
+          return ExpansionTile(
+            leading: const CircleAvatar(backgroundColor: Color(0x1A8A6A25), child: Icon(Icons.co_present_outlined, color: purple)),
+            title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, color: navy)),
+            subtitle: Text(
+              sessionsSnap.hasError
+                  ? email
+                  : '$email · ${sessions.length} sessions · $upcoming upcoming · $participants participants',
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: userRef.collection('trainer_profile').doc('profile').snapshots(),
+                builder: (context, profileSnap) {
+                  final p = profileSnap.data?.data() ?? <String, dynamic>{};
+                  String v(String k) {
+                    final s = (p[k] ?? '').toString().trim();
+                    return s.isEmpty ? 'Not added yet' : s;
+                  }
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Bio: ${v('bio')}'),
+                    const SizedBox(height: 4),
+                    Text('Specialisations: ${v('specialisations')}'),
+                    const SizedBox(height: 4),
+                    Text('Certifications: ${v('certifications')}'),
+                    const SizedBox(height: 4),
+                    Text('Contact: ${v('phone')}'),
+                  ]);
+                },
+              ),
+              const SizedBox(height: 12),
+              if (sessions.isEmpty)
+                const Text('No training sessions yet.', style: TextStyle(color: Colors.black54))
+              else
+                for (final s in sessions)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '• ${s.data()['courseTitle'] ?? 'Programme'} — ${s.data()['client'] ?? ''} '
+                          '(${s.data()['status'] ?? 'Scheduled'}, ${(s.data()['participants'] as List? ?? const []).length} participants)',
+                    ),
+                  ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
 
 class _AdminCoachingRequestsPanel extends StatelessWidget {
   const _AdminCoachingRequestsPanel();
@@ -7638,6 +7859,695 @@ class _CoachingRequestSectionState extends State<CoachingRequestSection> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// -------------------- TRAINER WORKSPACE --------------------
+// Trainer data lives under the trainer's own user document:
+//   users/{trainerUid}/training_sessions/{sessionId}
+//   users/{trainerUid}/trainer_profile/profile
+// so it follows the same ownership pattern as users/{uid}/enrollments.
+
+class TrainerWorkspaceDashboard extends StatefulWidget {
+  final User? user;
+  const TrainerWorkspaceDashboard({super.key, required this.user});
+
+  @override
+  State<TrainerWorkspaceDashboard> createState() => _TrainerWorkspaceDashboardState();
+}
+
+class _TrainerWorkspaceDashboardState extends State<TrainerWorkspaceDashboard> {
+  String _filter = 'Upcoming';
+
+  CollectionReference<Map<String, dynamic>>? get _sessionsRef {
+    final uid = widget.user?.uid;
+    if (uid == null) return null;
+    return FirebaseFirestore.instance.collection('users').doc(uid).collection('training_sessions');
+  }
+
+  DocumentReference<Map<String, dynamic>>? get _profileRef {
+    final uid = widget.user?.uid;
+    if (uid == null) return null;
+    return FirebaseFirestore.instance.collection('users').doc(uid).collection('trainer_profile').doc('profile');
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _errorText(Object e, String fallback) {
+    if (e is FirebaseException && e.code == 'permission-denied') {
+      return 'Permission denied. Allow trainers to write users/{uid}/training_sessions in Firestore rules.';
+    }
+    return fallback;
+  }
+
+  static String _fmtDate(DateTime d) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    return '${d.day} ${months[d.month - 1]} ${d.year}, $h:$m ${d.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  // ---------- Session create / edit ----------
+  Future<void> _openSessionForm({DocumentSnapshot<Map<String, dynamic>>? existing}) async {
+    final ref = _sessionsRef;
+    if (ref == null) return;
+    final data = existing?.data() ?? <String, dynamic>{};
+    final formKey = GlobalKey<FormState>();
+    String courseTitle = (data['courseTitle'] ?? courses.first.title).toString();
+    if (!courses.any((c) => c.title == courseTitle)) courseTitle = courses.first.title;
+    String mode = (data['mode'] ?? 'In-person').toString();
+    final clientCtrl = TextEditingController(text: (data['client'] ?? '').toString());
+    final venueCtrl = TextEditingController(text: (data['venue'] ?? '').toString());
+    final capacityCtrl = TextEditingController(text: ((data['capacity'] as num?)?.toInt() ?? 20).toString());
+    final ts = data['startAt'];
+    DateTime? startAt = ts is Timestamp ? ts.toDate() : null;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          title: Text(existing == null ? 'New training session' : 'Edit training session'),
+          content: SizedBox(
+            width: 460,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: courseTitle,
+                      decoration: const InputDecoration(labelText: 'Programme', border: OutlineInputBorder()),
+                      items: [for (final c in courses) DropdownMenuItem(value: c.title, child: Text(c.title))],
+                      onChanged: (v) => setDialog(() => courseTitle = v ?? courseTitle),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: clientCtrl,
+                      decoration: const InputDecoration(labelText: 'Client / organisation', hintText: 'e.g. ABC Sdn Bhd or Public class', border: OutlineInputBorder()),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter the client or "Public class".' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.event_outlined),
+                      label: Text(startAt == null ? 'Pick date & time' : _fmtDate(startAt!)),
+                      onPressed: () async {
+                        final now = DateTime.now();
+                        final date = await showDatePicker(
+                          context: dialogContext,
+                          initialDate: startAt ?? now,
+                          firstDate: DateTime(now.year - 1),
+                          lastDate: DateTime(now.year + 2),
+                        );
+                        if (date == null || !dialogContext.mounted) return;
+                        final time = await showTimePicker(
+                          context: dialogContext,
+                          initialTime: startAt != null ? TimeOfDay.fromDateTime(startAt!) : const TimeOfDay(hour: 9, minute: 0),
+                        );
+                        if (time == null) return;
+                        setDialog(() => startAt = DateTime(date.year, date.month, date.day, time.hour, time.minute));
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: mode,
+                      decoration: const InputDecoration(labelText: 'Delivery mode', border: OutlineInputBorder()),
+                      items: const [
+                        DropdownMenuItem(value: 'In-person', child: Text('In-person')),
+                        DropdownMenuItem(value: 'Online', child: Text('Online')),
+                        DropdownMenuItem(value: 'Hybrid', child: Text('Hybrid')),
+                      ],
+                      onChanged: (v) => setDialog(() => mode = v ?? mode),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: venueCtrl,
+                      decoration: InputDecoration(
+                        labelText: mode == 'Online' ? 'Meeting link' : 'Venue',
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter a venue or meeting link.' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: capacityCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Capacity (participants)', border: OutlineInputBorder()),
+                      validator: (v) {
+                        final n = int.tryParse((v ?? '').trim());
+                        return (n == null || n < 1 || n > 500) ? 'Enter a number from 1 to 500.' : null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                if (!formKey.currentState!.validate()) return;
+                if (startAt == null) {
+                  _toast('Pick the session date and time.');
+                  return;
+                }
+                setDialog(() => saving = true);
+                final course = courses.firstWhere((c) => c.title == courseTitle);
+                final payload = <String, dynamic>{
+                  'courseTitle': course.title,
+                  'category': course.category,
+                  'client': clientCtrl.text.trim(),
+                  'mode': mode,
+                  'venue': venueCtrl.text.trim(),
+                  'capacity': int.parse(capacityCtrl.text.trim()),
+                  'startAt': Timestamp.fromDate(startAt!),
+                  'trainerUid': widget.user!.uid,
+                  'trainerEmail': widget.user!.email ?? '',
+                  'updatedAt': FieldValue.serverTimestamp(),
+                };
+                try {
+                  if (existing == null) {
+                    await ref.add({
+                      ...payload,
+                      'status': 'Scheduled',
+                      'participants': <Map<String, dynamic>>[],
+                      'createdAt': FieldValue.serverTimestamp(),
+                    });
+                  } else {
+                    await existing.reference.update(payload);
+                  }
+                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                  _toast(existing == null ? 'Training session created.' : 'Training session updated.');
+                } catch (e) {
+                  setDialog(() => saving = false);
+                  _toast(_errorText(e, 'Could not save the session. Please try again.'));
+                }
+              },
+              child: Text(saving ? 'Saving…' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    clientCtrl.dispose();
+    venueCtrl.dispose();
+    capacityCtrl.dispose();
+  }
+
+  Future<void> _deleteSession(DocumentSnapshot<Map<String, dynamic>> doc) async {
+    final title = (doc.data()?['courseTitle'] ?? 'this session').toString();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete session?'),
+        content: Text('Delete "$title" and its participant list? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await doc.reference.delete();
+      _toast('Session deleted.');
+    } catch (e) {
+      _toast(_errorText(e, 'Could not delete the session.'));
+    }
+  }
+
+  Future<void> _setStatus(DocumentSnapshot<Map<String, dynamic>> doc, String status) async {
+    try {
+      await doc.reference.update({'status': status, 'updatedAt': FieldValue.serverTimestamp()});
+      _toast('Session marked as $status.');
+    } catch (e) {
+      _toast(_errorText(e, 'Could not update the session.'));
+    }
+  }
+
+  // ---------- Participants & attendance ----------
+  Future<void> _openParticipants(DocumentSnapshot<Map<String, dynamic>> doc) async {
+    final data = doc.data() ?? <String, dynamic>{};
+    final capacity = (data['capacity'] as num?)?.toInt() ?? 0;
+    final list = <Map<String, dynamic>>[
+      for (final p in (data['participants'] as List? ?? const []))
+        if (p is Map) Map<String, dynamic>.from(p),
+    ];
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) {
+          final present = list.where((p) => p['attendance'] == 'Present').length;
+          final completed = list.where((p) => p['completed'] == true).length;
+          return AlertDialog(
+            title: Text('Participants — ${data['courseTitle'] ?? ''}'),
+            content: SizedBox(
+              width: 620,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('${list.length}/$capacity enrolled · $present present · $completed completed',
+                      style: const TextStyle(color: Colors.black54)),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(child: TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Name', isDense: true, border: OutlineInputBorder()))),
+                    const SizedBox(width: 8),
+                    Expanded(child: TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'Email', isDense: true, border: OutlineInputBorder()))),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.person_add_alt_1, size: 18),
+                      label: const Text('Add'),
+                      onPressed: () {
+                        final name = nameCtrl.text.trim();
+                        final email = emailCtrl.text.trim().toLowerCase();
+                        if (name.isEmpty || !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+                          _toast('Enter a name and a valid email.');
+                          return;
+                        }
+                        if (list.any((p) => p['email'] == email)) {
+                          _toast('This participant is already on the list.');
+                          return;
+                        }
+                        if (capacity > 0 && list.length >= capacity) {
+                          _toast('Session is full ($capacity). Increase the capacity to add more.');
+                          return;
+                        }
+                        setDialog(() {
+                          list.add({'name': name, 'email': email, 'attendance': 'Pending', 'completed': false});
+                          nameCtrl.clear();
+                          emailCtrl.clear();
+                        });
+                      },
+                    ),
+                  ]),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 300, // fixed height so the dialog does not jump as rows are added
+                    child: list.isEmpty
+                        ? const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Text('No participants yet. Add people above.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+                    )
+                        : ListView.separated(
+                      itemCount: list.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final p = list[i];
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text((p['name'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text((p['email'] ?? '').toString()),
+                          trailing: Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              DropdownButton<String>(
+                                value: (p['attendance'] ?? 'Pending').toString(),
+                                underline: const SizedBox.shrink(),
+                                items: const [
+                                  DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                                  DropdownMenuItem(value: 'Present', child: Text('Present')),
+                                  DropdownMenuItem(value: 'Absent', child: Text('Absent')),
+                                ],
+                                onChanged: (v) => setDialog(() => p['attendance'] = v ?? 'Pending'),
+                              ),
+                              Tooltip(
+                                message: 'Completed programme',
+                                child: Checkbox(
+                                  value: p['completed'] == true,
+                                  onChanged: (v) => setDialog(() => p['completed'] = v == true),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove',
+                                icon: const Icon(Icons.delete_outline, size: 20),
+                                onPressed: () => setDialog(() => list.removeAt(i)),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: saving ? null : () => Navigator.of(dialogContext).pop(), child: const Text('Close')),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                  setDialog(() => saving = true);
+                  try {
+                    await doc.reference.update({'participants': list, 'updatedAt': FieldValue.serverTimestamp()});
+                    if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                    _toast('Participants and attendance saved.');
+                  } catch (e) {
+                    setDialog(() => saving = false);
+                    _toast(_errorText(e, 'Could not save participants.'));
+                  }
+                },
+                child: Text(saving ? 'Saving…' : 'Save changes'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    nameCtrl.dispose();
+    emailCtrl.dispose();
+  }
+
+  // ---------- Trainer profile ----------
+  Future<void> _editProfile(Map<String, dynamic> current) async {
+    final ref = _profileRef;
+    if (ref == null) return;
+    final bioCtrl = TextEditingController(text: (current['bio'] ?? '').toString());
+    final specCtrl = TextEditingController(text: (current['specialisations'] ?? '').toString());
+    final certCtrl = TextEditingController(text: (current['certifications'] ?? '').toString());
+    final phoneCtrl = TextEditingController(text: (current['phone'] ?? '').toString());
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Edit trainer profile'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: bioCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Short bio', border: OutlineInputBorder())),
+              const SizedBox(height: 12),
+              TextField(controller: specCtrl, decoration: const InputDecoration(labelText: 'Specialisations', hintText: 'e.g. Leadership, EQ, Communication', border: OutlineInputBorder())),
+              const SizedBox(height: 12),
+              TextField(controller: certCtrl, decoration: const InputDecoration(labelText: 'Certifications', hintText: 'e.g. HRDC Certified Trainer', border: OutlineInputBorder())),
+              const SizedBox(height: 12),
+              TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Contact number', border: OutlineInputBorder())),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await ref.set({
+                  'bio': bioCtrl.text.trim(),
+                  'specialisations': specCtrl.text.trim(),
+                  'certifications': certCtrl.text.trim(),
+                  'phone': phoneCtrl.text.trim(),
+                  'updatedAt': FieldValue.serverTimestamp(),
+                }, SetOptions(merge: true));
+                if (c.mounted) Navigator.pop(c);
+                _toast('Profile saved.');
+              } catch (e) {
+                _toast(_errorText(e, 'Could not save your profile.'));
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    bioCtrl.dispose();
+    specCtrl.dispose();
+    certCtrl.dispose();
+    phoneCtrl.dispose();
+  }
+
+  // ---------- UI ----------
+  @override
+  Widget build(BuildContext context) {
+    final ref = _sessionsRef;
+    if (ref == null) {
+      return const Text('Please sign in again to open your trainer workspace.');
+    }
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: ref.orderBy('startAt').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(_errorText(snapshot.error!, 'Could not load your training sessions.')),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()));
+        }
+        final docs = snapshot.data!.docs;
+        final now = DateTime.now();
+        bool isUpcoming(Map<String, dynamic> d) {
+          final ts = d['startAt'];
+          return d['status'] != 'Completed' && d['status'] != 'Cancelled' && ts is Timestamp && ts.toDate().isAfter(now.subtract(const Duration(hours: 12)));
+        }
+
+        final upcoming = docs.where((d) => isUpcoming(d.data())).toList();
+        final completedSessions = docs.where((d) => d.data()['status'] == 'Completed').toList();
+        var participants = 0, present = 0, done = 0;
+        for (final d in docs) {
+          final list = (d.data()['participants'] as List? ?? const []).whereType<Map>();
+          participants += list.length;
+          present += list.where((p) => p['attendance'] == 'Present').length;
+          done += list.where((p) => p['completed'] == true).length;
+        }
+        final shown = switch (_filter) {
+          'Upcoming' => upcoming,
+          'Completed' => completedSessions,
+          _ => docs,
+        };
+        final programmes = docs.map((d) => d.data()['courseTitle']).toSet().length;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(spacing: 14, runSpacing: 14, children: [
+              _AdminStatCard(label: 'Programmes', value: '$programmes', icon: Icons.school_outlined),
+              _AdminStatCard(label: 'Upcoming sessions', value: '${upcoming.length}', icon: Icons.event_available_outlined),
+              _AdminStatCard(label: 'Participants', value: '$participants', icon: Icons.groups_outlined),
+              _AdminStatCard(
+                label: 'Attendance rate',
+                value: participants == 0 ? '—' : '${(present * 100 / participants).round()}%',
+                icon: Icons.fact_check_outlined,
+              ),
+            ]),
+            const SizedBox(height: 24),
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                const Text('Training sessions', style: TextStyle(fontSize: 20, color: navy, fontWeight: FontWeight.bold)),
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  for (final f in const ['Upcoming', 'Completed', 'All'])
+                    ChoiceChip(
+                      label: Text(f),
+                      selected: _filter == f,
+                      selectedColor: yellow.withValues(alpha: 0.35),
+                      checkmarkColor: navy,
+                      onSelected: (_) => setState(() => _filter = f),
+                    ),
+                  FilledButton.icon(
+                    onPressed: () => _openSessionForm(),
+                    icon: const Icon(Icons.add),
+                    label: const Text('New session'),
+                  ),
+                ]),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (shown.isEmpty)
+              Card(
+                color: Colors.white,
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(children: [
+                    const Icon(Icons.event_note_outlined, size: 40, color: purple),
+                    const SizedBox(height: 10),
+                    Text(
+                      docs.isEmpty ? 'No training sessions yet.' : 'No $_filter sessions.',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: navy),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text('Create a session, add participants and mark attendance.', style: TextStyle(color: Colors.black54)),
+                  ]),
+                ),
+              )
+            else
+              for (final doc in shown) _sessionCard(doc),
+            const SizedBox(height: 24),
+            Wrap(spacing: 16, runSpacing: 16, children: [
+              SizedBox(width: 520, child: _profileCard()),
+              SizedBox(width: 520, child: _summaryCard(completedSessions.length, done)),
+            ]),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _sessionCard(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data();
+    final ts = d['startAt'];
+    final start = ts is Timestamp ? ts.toDate() : null;
+    final list = (d['participants'] as List? ?? const []).whereType<Map>().toList();
+    final capacity = (d['capacity'] as num?)?.toInt() ?? 0;
+    final status = (d['status'] ?? 'Scheduled').toString();
+    final statusColor = switch (status) {
+      'Completed' => const Color(0xFF2E7D32),
+      'Cancelled' => Colors.red.shade700,
+      _ => purple,
+    };
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: Text((d['courseTitle'] ?? 'Programme').toString(),
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: navy)),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+                    child: Text(status, style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                Text('${d['client'] ?? ''} · ${d['mode'] ?? ''} · ${d['venue'] ?? ''}', style: const TextStyle(color: Colors.black54)),
+                const SizedBox(height: 4),
+                Text(
+                  '${start == null ? 'Date not set' : _fmtDate(start)}  ·  ${list.length}/$capacity participants',
+                  style: const TextStyle(color: Colors.black87),
+                ),
+              ]),
+            ),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(backgroundColor: yellow.withValues(alpha: 0.30), foregroundColor: navy),
+                onPressed: () => _openParticipants(doc),
+                icon: const Icon(Icons.how_to_reg_outlined, size: 18),
+                label: const Text('Participants & attendance'),
+              ),
+              if (status != 'Completed')
+                OutlinedButton.icon(
+                  onPressed: () => _setStatus(doc, 'Completed'),
+                  icon: const Icon(Icons.task_alt, size: 18),
+                  label: const Text('Mark completed'),
+                ),
+              PopupMenuButton<String>(
+                tooltip: 'More',
+                onSelected: (v) {
+                  if (v == 'edit') _openSessionForm(existing: doc);
+                  if (v == 'cancel') _setStatus(doc, 'Cancelled');
+                  if (v == 'reopen') _setStatus(doc, 'Scheduled');
+                  if (v == 'delete') _deleteSession(doc);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'edit', child: Text('Edit session')),
+                  if (status == 'Scheduled') const PopupMenuItem(value: 'cancel', child: Text('Cancel session')),
+                  if (status != 'Scheduled') const PopupMenuItem(value: 'reopen', child: Text('Set back to scheduled')),
+                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _profileCard() {
+    final ref = _profileRef!;
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: ref.snapshots(),
+      builder: (context, snap) {
+        final p = snap.data?.data() ?? <String, dynamic>{};
+        Widget row(IconData icon, String label, String value) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 18, color: purple),
+            const SizedBox(width: 8),
+            Expanded(child: Text(value.isEmpty ? '$label: not added yet' : value, style: TextStyle(color: value.isEmpty ? Colors.black38 : Colors.black87))),
+          ]),
+        );
+        return Card(
+          color: Colors.white,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.badge_outlined, color: purple),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('My trainer profile', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: navy))),
+                TextButton.icon(onPressed: () => _editProfile(p), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Edit')),
+              ]),
+              const SizedBox(height: 8),
+              row(Icons.email_outlined, 'Email', widget.user?.email ?? ''),
+              row(Icons.notes_outlined, 'Bio', (p['bio'] ?? '').toString()),
+              row(Icons.star_outline, 'Specialisations', (p['specialisations'] ?? '').toString()),
+              row(Icons.workspace_premium_outlined, 'Certifications', (p['certifications'] ?? '').toString()),
+              row(Icons.phone_outlined, 'Contact number', (p['phone'] ?? '').toString()),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _summaryCard(int completedSessions, int completedParticipants) {
+    return Card(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [
+            Icon(Icons.menu_book_outlined, color: purple),
+            SizedBox(width: 8),
+            Text('Programme catalogue', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: navy)),
+          ]),
+          const SizedBox(height: 6),
+          Text('$completedSessions sessions completed · $completedParticipants participants completed a programme',
+              style: const TextStyle(color: Colors.black54)),
+          const SizedBox(height: 10),
+          for (final c in courses)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(c.icon, color: purple),
+              title: Text(c.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(c.category),
+            ),
+        ]),
       ),
     );
   }
